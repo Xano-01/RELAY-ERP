@@ -6,22 +6,22 @@ import { useAuthStore } from '@/stores/auth'
 import { pageByKey } from '@/router/menu'
 import { listDrafts, saveDraft, deleteDraft, saveRecord } from '@/api/records'
 import type { Draft, DocumentLine } from '@/api/types'
-import { products, suppliers, customers, warehouses } from '@/mock/data'
+import { mdmApi, type MdmReferences, type MdmRow } from '@/api/mdm'
 import { money } from '@/utils/format'
 import AppIcon from '@/components/AppIcon.vue'
 const route = useRoute(),
   router = useRouter(),
   auth = useAuthStore()
 const page = computed(() => pageByKey[String(route.params.type)])
-const initialLine = (): DocumentLine => ({ sku: '', name: '', unit: '件', factor: 1, quantity: 1, price: 0 })
+const initialLine = (): DocumentLine => ({ sku: '', name: '', unit: '', factor: 1, quantity: 1, price: 0 })
 const form = reactive<Draft>({
   id: String(route.params.draftId || crypto.randomUUID()),
   type: page.value.key,
   date: new Date().toISOString().slice(0, 10),
   partner: '',
-  warehouse: warehouses[0],
-  department: '采购部',
-  applicant: auth.identity?.name || '',
+  warehouse: '',
+  department: '',
+  applicant: '',
   remark: '',
   lines: [initialLine()],
   updatedAt: '',
@@ -34,7 +34,62 @@ const ready = ref(false),
   saved = ref(false),
   error = ref(''),
   done = ref(false)
-const counterparties = computed(() => (page.value.group === '销售管理' ? customers : suppliers))
+const sources = ref<MdmReferences>({})
+const referenceError = ref('')
+const referenceLoading = ref(false)
+const products = computed(() => sources.value.products || [])
+const warehouses = computed(() => sources.value.stores || [])
+const departments = computed(() => sources.value.departments || [])
+const staff = computed(() =>
+  (sources.value.employees || []).filter(
+    (item) => !form.departmentId || item.departmentId === form.departmentId,
+  ),
+)
+const counterparties = computed(() => {
+  if (page.value.group === '销售管理') return sources.value.customers || []
+  if (page.value.group === '采购管理') return sources.value.providers || []
+  return [...(sources.value.providers || []), ...(sources.value.customers || [])]
+})
+async function loadReferences() {
+  referenceLoading.value = true
+  referenceError.value = ''
+  try {
+    sources.value = await mdmApi.references(page.value.key)
+  } catch (e) {
+    referenceError.value = e instanceof Error ? e.message : '基础资料加载失败'
+  } finally {
+    referenceLoading.value = false
+  }
+}
+function selectDepartment() {
+  form.department = departments.value.find((item) => item.id === form.departmentId)?.name || ''
+  if (!staff.value.some((item) => item.id === form.applicantId)) {
+    form.applicantId = ''
+    form.applicant = ''
+  }
+}
+function selectApplicant() {
+  const employee = staff.value.find((item) => item.id === form.applicantId)
+  if (!employee) return
+  form.applicant = employee.name
+  form.departmentId = String(employee.departmentId || '')
+  form.department = departments.value.find((item) => item.id === form.departmentId)?.name || ''
+}
+function productLabel(product: MdmRow) {
+  return [
+    product.code,
+    product.name,
+    ...(product.attributes?.map((attribute) => attribute.valueName) || [
+      product.model,
+      product.color,
+      product.size,
+      product.material,
+    ]),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+const productFor = (line: DocumentLine) => products.value.find((item) => item.code === line.sku)
 const total = computed(
   () =>
     form.lines.reduce(
@@ -47,12 +102,13 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let pending: Promise<void> | null = null
 let revision = 0
 function chooseSku(line: DocumentLine) {
-  const product = products.find((p) => p.code === line.sku)
+  const product = productFor(line)
   if (product) {
-    line.name = product.name + ' · ' + product.detail
-    line.unit = product.unit
-    line.factor = 1
-    line.price = product.price
+    line.name = productLabel(product)
+    line.unit = String(product.baseLabel || '')
+    const selling = page.value.group === '销售管理'
+    line.factor = Number(selling ? product.salesFactor : product.purchaseFactor) || 1
+    line.price = Number(selling ? product.price : product.cost) || 0
   }
 }
 function snapshot(): Draft {
@@ -88,7 +144,15 @@ async function persist() {
   await pending
 }
 watch(
-  () => [form.date, form.partner, form.warehouse, form.department, form.applicant, form.remark, form.lines],
+  () => [
+    form.date,
+    form.partnerId,
+    form.warehouseId,
+    form.departmentId,
+    form.applicantId,
+    form.remark,
+    form.lines,
+  ],
   () => {
     if (!ready.value || done.value) return
     dirty.value = true
@@ -100,6 +164,7 @@ watch(
   { deep: true },
 )
 onMounted(async () => {
+  const lookup = loadReferences()
   if (route.params.draftId && auth.identity) {
     try {
       const draft = (await listDrafts(auth.identity)).find((d) => d.id === form.id && d.type === form.type)
@@ -113,6 +178,7 @@ onMounted(async () => {
       error.value = '草稿加载失败'
     }
   }
+  await lookup
   ready.value = true
 })
 onBeforeUnmount(() => {
@@ -136,12 +202,15 @@ onBeforeRouteLeave(async () => {
 async function submit() {
   if (!auth.identity || submitting.value) return
   if (
-    !form.partner ||
+    !counterparties.value.some((item) => item.id === form.partnerId) ||
     !form.date ||
-    !form.warehouse ||
-    !form.applicant ||
+    !warehouses.value.some((item) => item.id === form.warehouseId) ||
+    !staff.value.some((item) => item.id === form.applicantId) ||
     !form.lines.length ||
-    form.lines.some((l) => !l.sku || l.quantity <= 0 || l.factor <= 0 || l.price < 0)
+    form.lines.some(
+      (l) =>
+        !productFor(l)?.units?.some((unit) => unit.factor === l.factor) || l.quantity <= 0 || l.price < 0,
+    )
   ) {
     error.value = '请填写往来单位、经办人与完整商品明细'
     return
@@ -190,7 +259,10 @@ async function submit() {
       </div>
     </div>
     <el-alert v-if="error" :title="error" type="warning" show-icon :closable="false" />
-    <section class="panel form-section">
+    <el-alert v-if="referenceError" :title="referenceError" type="error" show-icon :closable="false">
+      <el-button link type="primary" @click="loadReferences">重新加载基础资料</el-button>
+    </el-alert>
+    <section v-loading="referenceLoading" class="panel form-section">
       <div class="panel-heading">
         <h2><span class="section-no">1</span> 基本信息</h2>
       </div>
@@ -202,27 +274,49 @@ async function submit() {
             value-format="YYYY-MM-DD"
             style="width: 100%" /></el-form-item
         ><el-form-item label="往来单位" required
-          ><el-select v-model="form.partner" placeholder="请选择往来单位" filterable style="width: 100%"
+          ><el-select
+            v-model="form.partnerId"
+            placeholder="请选择往来单位"
+            filterable
+            style="width: 100%"
+            @change="form.partner = counterparties.find((item) => item.id === form.partnerId)?.name || ''"
             ><el-option
-              v-for="name in counterparties"
-              :key="name"
-              :label="name"
-              :value="name" /></el-select></el-form-item
+              v-for="item in counterparties"
+              :key="item.id"
+              :label="item.name + ' · ' + item.code"
+              :value="item.id" /></el-select></el-form-item
         ><el-form-item label="仓库" required
-          ><el-select v-model="form.warehouse" style="width: 100%"
+          ><el-select
+            v-model="form.warehouseId"
+            filterable
+            style="width: 100%"
+            @change="form.warehouse = warehouses.find((item) => item.id === form.warehouseId)?.name || ''"
             ><el-option
-              v-for="name in warehouses"
-              :key="name"
-              :label="name"
-              :value="name" /></el-select></el-form-item
+              v-for="item in warehouses"
+              :key="item.id"
+              :label="item.name + ' · ' + item.code"
+              :value="item.id" /></el-select></el-form-item
         ><el-form-item label="部门"
-          ><el-select v-model="form.department" style="width: 100%"
+          ><el-select
+            v-model="form.departmentId"
+            filterable
+            clearable
+            style="width: 100%"
+            @change="selectDepartment"
             ><el-option
-              v-for="name in ['采购部', '销售部', '仓储部', '财务部', '综合管理部']"
-              :key="name"
-              :label="name"
-              :value="name" /></el-select></el-form-item
-        ><el-form-item label="经办人" required><el-input v-model="form.applicant" /></el-form-item
+              v-for="item in departments"
+              :key="item.id"
+              :label="item.name + ' · ' + item.code"
+              :value="item.id" /></el-select></el-form-item
+        ><el-form-item label="经办人" required>
+          <el-select v-model="form.applicantId" filterable placeholder="请选择职员" @change="selectApplicant">
+            <el-option
+              v-for="item in staff"
+              :key="item.id"
+              :value="item.id"
+              :label="item.name + ' · ' + item.code"
+            />
+          </el-select> </el-form-item
         ><el-form-item label="制单人"><el-input :model-value="auth.identity?.name" disabled /></el-form-item
       ></el-form>
     </section>
@@ -255,15 +349,18 @@ async function submit() {
                     v-for="product in products"
                     :key="product.code"
                     :value="product.code"
-                    :label="product.name + ' · ' + product.detail"
+                    :label="productLabel(product)"
                 /></el-select>
               </td>
               <td>
-                <el-select v-model="line.factor" style="width: 90px"
-                  ><el-option :value="1" :label="line.unit" /><el-option
-                    :value="10"
-                    :label="'箱(10' + line.unit + ')'"
-                /></el-select>
+                <el-select v-model="line.factor" style="width: 115px">
+                  <el-option
+                    v-for="unit in productFor(line)?.units || []"
+                    :key="unit.factor"
+                    :value="unit.factor"
+                    :label="unit.unitLabel || unit.unitCode"
+                  />
+                </el-select>
               </td>
               <td>{{ line.factor }}</td>
               <td>

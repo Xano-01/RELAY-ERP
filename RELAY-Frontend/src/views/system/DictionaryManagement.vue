@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { dictApi, type DictType, type DictItem } from '@/api/system'
 import { useAuthStore } from '@/stores/auth'
 import AppIcon from '@/components/AppIcon.vue'
+import DeleteContextMenu from '@/components/DeleteContextMenu.vue'
 const auth = useAuthStore(),
   types = ref<DictType[]>([]),
   items = ref<DictItem[]>([]),
@@ -18,6 +19,15 @@ const filtered = computed(() =>
   types.value.filter((type) => `${type.name} ${type.code}`.toLowerCase().includes(query.value.toLowerCase())),
 )
 const writable = computed(() => auth.can('dictionary:edit'))
+const deleting = ref(false)
+const contextMenu = ref<InstanceType<typeof DeleteContextMenu>>()
+const contextType = ref<DictType>()
+function showContext(event: MouseEvent, type: DictType) {
+  if (!writable.value) return
+  contextType.value = type
+  contextMenu.value?.open(event, type.deletable === true ? '' : '业务依赖的字典不可删除')
+}
+const deletable = computed(() => writable.value && selectedType.value?.deletable === true)
 const typeForm = ref<DictType>({ id: '', code: '', name: '', remark: '', enabled: true, version: 0 })
 const itemForm = ref<DictItem>({
   id: '',
@@ -121,6 +131,33 @@ async function toggle(item: DictItem) {
     notify(error)
   }
 }
+async function remove(type: DictType, item?: DictItem) {
+  if (deleting.value) return
+  try {
+    await ElMessageBox.confirm(
+      item ? `删除字典项「${item.label}」？` : `删除字典「${type.name}」及其全部字典项？`,
+      '确认删除',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  deleting.value = true
+  try {
+    if (item) {
+      await dictApi.deleteItem(item.id, item.version)
+      if (selected.value === type.id) await choose(type.id)
+    } else {
+      await dictApi.deleteType(type.id, type.version)
+      await load()
+    }
+    ElMessage.success('已删除')
+  } catch (error) {
+    notify(error)
+  } finally {
+    deleting.value = false
+  }
+}
 onMounted(load)
 </script>
 <template>
@@ -149,6 +186,7 @@ onMounted(load)
           :key="type.id"
           :class="['dictionary-type', { active: type.id === selected }]"
           @click="choose(type.id)"
+          @contextmenu.prevent="showContext($event, type)"
         >
           <div>
             <b>{{ type.name }}</b><small>{{ type.code }}</small>
@@ -166,6 +204,13 @@ onMounted(load)
           </div>
           <div class="heading-actions" v-if="selectedType && writable">
             <el-button @click="editType(selectedType)">编辑类型</el-button
+            ><el-button
+              v-if="deletable"
+              type="danger"
+              plain
+              :disabled="deleting"
+              @click="remove(selectedType)"
+              >删除类型</el-button
             ><el-button type="primary" @click="editItem()"><AppIcon name="Plus" /> 新增字典项</el-button>
           </div>
         </div>
@@ -182,17 +227,26 @@ onMounted(load)
                 row.enabled ? '启用' : '停用'
               }}</el-tag></template
             ></el-table-column
-          ><el-table-column v-if="writable" label="操作" width="160"
+          ><el-table-column v-if="writable" label="操作" :width="deletable ? 200 : 150"
             ><template #default="{ row }"
               ><el-button link type="primary" @click="editItem(row)">编辑</el-button
               ><el-button link :type="row.enabled ? 'danger' : 'success'" @click="toggle(row)">{{
                 row.enabled ? '停用' : '启用'
-              }}</el-button></template
+              }}</el-button
+              ><el-button
+                v-if="deletable && selectedType"
+                link
+                type="danger"
+                :disabled="deleting"
+                @click="remove(selectedType, row)"
+                >删除</el-button
+              ></template
             ></el-table-column
           ></el-table
         >
       </section>
     </div>
+    <DeleteContextMenu ref="contextMenu" @remove="contextType && remove(contextType)" />
     <el-dialog
       v-model="typeDialog"
       :title="typeForm.id ? '编辑字典类型' : '新增字典类型'"

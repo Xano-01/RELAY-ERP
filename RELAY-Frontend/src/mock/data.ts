@@ -201,12 +201,6 @@ function seed(page: PageDefinition, identity: Identity): Row[] {
         version: 1,
       }
     })
-  if (key === 'master')
-    return products.map((p, i) => ({
-      ...record(`sku-${i}`, p.code, p.name, p.detail, p.category),
-      price: p.price,
-      unit: p.unit,
-    }))
   if (key === 'tenants')
     return companies.map((c, i) =>
       record(String(i), c.code, c.name, '有效期至 2027-12-31', i ? '智能制造' : '供应链服务'),
@@ -218,23 +212,10 @@ function seed(page: PageDefinition, identity: Identity): Row[] {
       ),
     )
   const names: Record<string, string[]> = {
-    providers: suppliers,
-    customers,
-    stores: warehouses,
-    departments: ['采购部', '销售部', '仓储部', '财务部', '综合管理部'],
-    employees: ['林悦', '方舟', '李清', '田宇', '何欣', '张遥'],
-    supplierTypes: ['战略供应商', '一般供应商', '临时供应商'],
-    clientTypes: ['重点客户', '一般客户', '经销客户'],
-    measures: ['标准件计量', '箱件换算', '重量单位'],
-    bankFiles: ['基本存款账户', '一般结算账户'],
-    methods: ['银行转账', '现金结算', '银行承兑汇票', '扫码支付'],
-    expenses: ['采购货款', '物流运费', '设备维护', '办公支出'],
-    incomes: ['销售货款', '技术服务', '租赁收入'],
     access: ['租户管理员', '采购员', '采购主管', '仓库员', '财务人员', '销售员'],
     users: mockAccounts.map((a) => a.label),
     models: ['通用对话模型', '文本推理模型', '视频生成模型'],
     dictionary: ['行业类型', '结算方式', '单据状态', '计量单位'],
-    numbering: ['请购单', '销售订单', '采购订单', '库存调拨单'],
     logs: ['登录工作台', '查询库存', '更新商品档案'],
     trail: ['创建租户', '更新公共字典', '配置模型'],
     monitor: ['网关服务', '采购服务', '库存服务'],
@@ -283,6 +264,7 @@ function writeDemo<T>(key: string, value: T) {
 
 export function mockRows(page: PageDefinition, identity: Identity): Row[] {
   if (!identity.menuKeys.includes(page.key)) throw new Error('当前账号无权访问此页面')
+  if (page.endpoint?.startsWith('/mdm/')) return []
   const key = keyFor(identity, page.key)
   const cached = data.get(key)
   const rows = readDemo(key, cached || seed(page, identity))

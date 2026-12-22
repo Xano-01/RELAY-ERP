@@ -2,6 +2,10 @@ server:
   address: ${RELAY_BIND_ADDRESS:127.0.0.1}
   port: ${RELAY_PORT:8080}
 spring:
+  config:
+    import:
+      - "optional:file:./.local/idea-runtime.yml"
+      - "optional:file:./RELAY-System/.local/idea-runtime.yml"
   application:
     name: relay-system
   datasource:

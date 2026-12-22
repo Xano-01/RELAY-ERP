@@ -88,9 +88,13 @@ export interface Draft {
   type: string
   date: string
   partner: string
+  partnerId?: string
   warehouse: string
+  warehouseId?: string
   department: string
+  departmentId?: string
   applicant: string
+  applicantId?: string
   remark: string
   lines: DocumentLine[]
   updatedAt: string

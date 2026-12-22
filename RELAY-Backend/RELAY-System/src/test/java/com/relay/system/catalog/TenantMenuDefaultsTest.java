@@ -25,10 +25,11 @@ class TenantMenuDefaultsTest {
         var parents = resourceParents();
         var keys = policy.select(parents, Set.of());
         var pages = keys.stream().filter(key -> key.startsWith("page-")).toList();
-        assertEquals(20, pages.size());
-        assertEquals(14, pages.stream().filter(k -> parents.get(k).equals("group-enterprise-8")).count());
+        assertEquals(24, pages.size());
+        assertEquals(18, pages.stream().filter(k -> parents.get(k).equals("group-enterprise-8")).count());
         assertTrue(keys.containsAll(Set.of("page-home", "page-flow", "page-access", "page-companyMail",
-                "page-logs", "page-settings", "button-access-edit", "button-numbering-edit")));
+                "page-logs", "page-settings", "button-access-edit", "button-numbering-edit", "page-warehouseTypes",
+                "page-singleUnits", "button-singleUnits-create", "button-warehouseTypes-create", "button-warehouseTypes-edit")));
         assertFalse(keys.contains("page-menus"));
         assertFalse(keys.contains("page-pr"));
         assertFalse(keys.contains("button-logs-edit"));

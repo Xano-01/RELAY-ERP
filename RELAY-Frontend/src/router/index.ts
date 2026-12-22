@@ -3,6 +3,7 @@ import { allPages, pageByKey } from './menu'
 import { useAuthStore } from '@/stores/auth'
 import { isMock, ensureFreshSession } from '@/api/http'
 import { ElMessage } from 'element-plus'
+import { isMdmKey } from '@/api/mdm'
 
 const components = {
   dashboard: () => import('@/views/portal/Dashboard.vue'),
@@ -35,7 +36,13 @@ const router = createRouter({
           path: page.key,
           name: page.key,
           component:
-            !isMock && systemComponents[page.key] ? systemComponents[page.key] : components[page.kind],
+            page.key === 'attributes'
+              ? () => import('@/views/mdm/AttributeManagement.vue')
+              : isMdmKey(page.key)
+                ? () => import('@/views/mdm/MasterDataPage.vue')
+                : !isMock && systemComponents[page.key]
+                  ? systemComponents[page.key]
+                  : components[page.kind],
           meta: { pageKey: page.key, title: page.title },
         })),
         {

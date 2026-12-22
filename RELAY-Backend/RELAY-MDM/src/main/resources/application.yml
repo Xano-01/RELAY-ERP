@@ -1,0 +1,36 @@
+server:
+  address: ${RELAY_BIND_ADDRESS:127.0.0.1}
+  port: ${RELAY_MDM_PORT:8081}
+spring:
+  application:
+    name: relay-mdm
+  config:
+    import:
+      - "optional:file:./.local/idea-runtime.yml"
+      - "optional:file:./RELAY-MDM/.local/idea-runtime.yml"
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  datasource:
+    url: ${RELAY_MDM_DB_URL}
+    username: ${RELAY_MDM_DB_USER}
+    password: ${RELAY_MDM_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 1
+      connection-timeout: 20000
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+  jackson:
+    default-property-inclusion: non_null
+relay:
+  system-url: ${RELAY_SYSTEM_URL:http://127.0.0.1:8080}
+  oss:
+    endpoint: ${RELAY_OSS_ENDPOINT:https://oss-cn-beijing.aliyuncs.com}
+    region: ${RELAY_OSS_REGION:cn-beijing}
+    bucket: ${RELAY_OSS_BUCKET:relay0}
+    access-key-id: ${OSS_ACCESS_KEY_ID:}
+    access-key-secret: ${OSS_ACCESS_KEY_SECRET:}

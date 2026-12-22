@@ -15,6 +15,16 @@ public class CatalogService {
     private final CatalogMapper mapper;
     private final SeedCatalog seeds;
     private final TenantMenuDefaults defaults;
+    private record IdentityKey(String id, String realm, String tenantCode, long version) {}
+    private record IdentityAccess(List<String> roles, List<String> roleIds, List<String> menuKeys,
+                                  List<String> permissions, List<MenuGroup> menus, List<Resource> resources) {}
+    private final Map<IdentityKey, IdentityAccess> identityAccess = Collections.synchronizedMap(
+            new LinkedHashMap<>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<IdentityKey, IdentityAccess> eldest) {
+                    return size() > 1024;
+                }
+            });
     public CatalogService(JdbcTemplate jdbc, CatalogMapper mapper, SeedCatalog seeds, TenantMenuDefaults defaults) {
         this.defaults = defaults;
         this.jdbc = jdbc; this.mapper = mapper; this.seeds = seeds;
@@ -60,9 +70,17 @@ public class CatalogService {
     // ALL is a live publication policy, including companies created after publication.
     // The scope of every ancestor must also allow the current company.
     private Set<String> tenantOpen(String tenantCode, List<Resource> resources) {
-        Set<String> assigned = new HashSet<>(jdbc.queryForList(
-                "SELECT resource_key FROM sys_tenant_resource WHERE tenant_code=?", String.class, tenantCode));
-        Map<String,String> scopes = publication();
+        Set<String> assigned = new HashSet<>();
+        Map<String,String> scopes = new HashMap<>();
+        jdbc.query("""
+                SELECT resource_key,scope_mode FROM sys_resource_publication
+                UNION ALL
+                SELECT resource_key,NULL FROM sys_tenant_resource WHERE tenant_code=?
+                """, (org.springframework.jdbc.core.RowCallbackHandler) row -> {
+                    String scope=row.getString(2);
+                    if(scope==null)assigned.add(row.getString(1));
+                    else scopes.put(row.getString(1),scope);
+                }, tenantCode);
         Map<String,Resource> all = index(resources);
         return resources.stream()
                 .filter(resource -> "enterprise".equals(resource.realm()))
@@ -86,31 +104,60 @@ public class CatalogService {
     }
 
     public List<Resource> effective(Principal principal) {
+        if (principal.permissionVersion() >= 0
+                && !org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            return identityAccess(principal, principal.permissionVersion()).resources();
+        }
+        return effective(principal, principal.platform()?List.of():roleIds(principal));
+    }
+    private List<Resource> effective(Principal principal, List<String> roleIds) {
         List<Resource> resources = resources();
         Map<String, Resource> all = index(resources);
         if (principal.platform()) return resources.stream().filter(r -> r.realm().equals("platform") && active(r, all, new HashSet<>())).toList();
-        Set<String> grants = new HashSet<>(jdbc.queryForList("SELECT DISTINCT g.resource_key FROM sys_role_grant g JOIN sys_user_role ur ON ur.role_id=g.role_id JOIN sys_role r ON r.id=g.role_id WHERE ur.user_id=? AND r.tenant_code=? AND r.enabled=TRUE", String.class, principal.id(), principal.tenantCode()));
         Set<String> opened = tenantOpen(principal.tenantCode(),resources);
-        if (roleIds(principal).contains(principal.tenantCode()+"-admin")) grants.addAll(opened);
+        Set<String> grants = roleIds.contains(principal.tenantCode()+"-admin") ? opened : new HashSet<>(jdbc.queryForList("SELECT DISTINCT g.resource_key FROM sys_role_grant g JOIN sys_user_role ur ON ur.role_id=g.role_id JOIN sys_role r ON r.id=g.role_id WHERE ur.user_id=? AND r.tenant_code=? AND r.enabled=TRUE", String.class, principal.id(), principal.tenantCode()));
         return resources.stream().filter(r -> r.realm().equals(principal.realm()) && active(r, all, new HashSet<>()))
                 .filter(r -> opened.contains(r.key()) && ("DIRECTORY".equals(r.type()) || grants.contains(r.key())))
                 .filter(r -> !"BUTTON".equals(r.type()) || grants.contains(r.parentKey()))
                 .toList();
     }
     public Identity identity(Principal principal) {
-        List<Resource> effective = effective(principal);
+        long version = principal.permissionVersion();
+        if (version < 0) version = permissionVersion();
+        var access = identityAccess(principal, version);
+        return new Identity(principal.id(), principal.name(), principal.username(), principal.realm(),
+                principal.tenantCode(), principal.tenantName(), access.roles(), access.roleIds(),
+                access.menuKeys(), access.permissions(), access.menus(), version);
+    }
+
+    private IdentityAccess identityAccess(Principal principal, long version) {
+        var key = new IdentityKey(principal.id(), principal.realm(), principal.tenantCode(), version);
+        // Authentication checks the session, account and current permission version for every request.
+        // Only the derived menu/role data can be reused for that exact version.
+        var access = identityAccess.get(key);
+        if (access == null) {
+            access = identityAccess(principal);
+            if (permissionVersion() != version)
+                throw new ApiException(401, "AUTH.PV.CHANGED", "授权已变更，请刷新会话");
+            identityAccess.put(key, access);
+        }
+        return access;
+    }
+
+    private IdentityAccess identityAccess(Principal principal) {
+        List<RoleOption> assignedRoles = principal.platform() ? List.of() : jdbc.query(
+                "SELECT r.id,r.name FROM sys_role r JOIN sys_user_role ur ON ur.role_id=r.id WHERE ur.user_id=? AND r.tenant_code=? AND r.enabled=TRUE ORDER BY r.name",
+                (rs,n)->new RoleOption(rs.getString(1),rs.getString(2)),principal.id(),principal.tenantCode());
+        List<Resource> effective = effective(principal, assignedRoles.stream().map(RoleOption::id).toList());
         List<MenuGroup> menus = effective.stream().filter(r -> r.type().equals("DIRECTORY"))
                 .map(directory -> new MenuGroup(directory.key(), directory.title(), directory.icon(), effective.stream()
                         .filter(r -> r.type().equals("PAGE") && r.parentKey().equals(directory.key()))
                         .map(r -> new MenuPage(r.routeKey(), r.title(), r.icon())).toList()))
                 .filter(group -> !group.pages().isEmpty()).toList();
-        List<RoleOption> assignedRoles = principal.platform() ? List.of() : jdbc.query(
-                "SELECT r.id,r.name FROM sys_role r JOIN sys_user_role ur ON ur.role_id=r.id WHERE ur.user_id=? AND r.tenant_code=? AND r.enabled=TRUE ORDER BY r.name",
-                (rs,n)->new RoleOption(rs.getString(1),rs.getString(2)),principal.id(),principal.tenantCode());
         List<String> roles = principal.platform() ? List.of("系统管理员") : assignedRoles.stream().map(RoleOption::name).toList();
         List<String> menuKeys = menus.stream().flatMap(g -> g.pages().stream()).map(MenuPage::key).toList();
         List<String> permissions = effective.stream().map(Resource::permissionCode).filter(Objects::nonNull).toList();
-        return new Identity(principal.id(), principal.name(), principal.username(), principal.realm(), principal.tenantCode(), principal.tenantName(), roles, assignedRoles.stream().map(RoleOption::id).toList(), menuKeys, permissions, menus, permissionVersion());
+        return new IdentityAccess(roles, assignedRoles.stream().map(RoleOption::id).toList(), menuKeys, permissions, menus, effective);
     }
     public void require(Principal principal, String permission) {
         if (effective(principal).stream().noneMatch(r -> permission.equals(r.permissionCode()))) throw ApiException.forbidden();
@@ -145,6 +192,7 @@ public class CatalogService {
     @Transactional
     public Resource saveResource(Principal principal, ResourceInput input) {
         platform(principal, "menus:edit");
+        lockResourceTree();
         if (input == null || !Set.of("enterprise", "platform").contains(Objects.toString(input.realm(),"")) || !Set.of("DIRECTORY", "PAGE", "BUTTON").contains(Objects.toString(input.type(),""))) throw ApiException.bad("资源类型或身份域不正确");
         requireText(input.title(), 120, "资源名称");
         String key = input.key() == null || input.key().isBlank() ? "res-" + UUID.randomUUID() : input.key();
@@ -197,6 +245,28 @@ public class CatalogService {
         bumpPermissions();
         audit(principal, "RESOURCE_SAVE", key);
         return resources().stream().filter(r -> r.key().equals(key)).findFirst().orElseThrow();
+    }
+    private void lockResourceTree() {
+        jdbc.queryForObject("SELECT meta_value FROM sys_meta WHERE meta_key='permission_version' FOR UPDATE", Long.class);
+    }
+    @Transactional
+    public void deleteResource(Principal principal, String key, long version) {
+        platform(principal, "menus:edit");
+        lockResourceTree();
+        var all=index(resources());
+        var resource=all.get(key);
+        if(resource==null)throw ApiException.bad("菜单资源不存在");
+        if(Set.of("page-overview","page-menus","button-menus-edit","page-home","page-access","button-access-edit").contains(key))
+            throw ApiException.bad("系统必需资源不可删除");
+        if(all.values().stream().anyMatch(r->key.equals(r.parentKey())))
+            throw ApiException.bad("请先移动或删除下级资源");
+        if(jdbc.update("DELETE FROM sys_resource WHERE resource_key=? AND version=?",key,version)!=1)
+            throw ApiException.conflict("菜单资源已变更，请刷新");
+        jdbc.update("DELETE FROM sys_role_grant WHERE resource_key=?",key);
+        jdbc.update("DELETE FROM sys_tenant_resource WHERE resource_key=?",key);
+        jdbc.update("DELETE FROM sys_resource_publication WHERE resource_key=?",key);
+        bumpPermissions();
+        audit(principal,"RESOURCE_DELETE",key);
     }
     // Both management screens need read access to account/role relationships.
     void requireTenantManagementRead(Principal principal) {

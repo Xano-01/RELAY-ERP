@@ -2828,6 +2828,47 @@
     "sortOrder": 20
   },
   {
+    "key": "page-singleUnits",
+    "parentKey": "group-enterprise-8",
+    "realm": "enterprise",
+    "type": "PAGE",
+    "title": "单计量单位",
+    "routeKey": "singleUnits",
+    "permissionCode": "singleUnits:read",
+    "icon": "layers",
+    "sortOrder": 15
+  },
+  {
+    "key": "button-singleUnits-create",
+    "parentKey": "page-singleUnits",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "新增",
+    "permissionCode": "singleUnits:create",
+    "icon": "plus",
+    "sortOrder": 0
+  },
+  {
+    "key": "button-singleUnits-edit",
+    "parentKey": "page-singleUnits",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "编辑",
+    "permissionCode": "singleUnits:edit",
+    "icon": "pen",
+    "sortOrder": 10
+  },
+  {
+    "key": "button-singleUnits-export",
+    "parentKey": "page-singleUnits",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "导出",
+    "permissionCode": "singleUnits:export",
+    "icon": "down",
+    "sortOrder": 20
+  },
+  {
     "key": "page-stores",
     "parentKey": "group-enterprise-8",
     "realm": "enterprise",
@@ -2865,6 +2906,47 @@
     "type": "BUTTON",
     "title": "导出",
     "permissionCode": "stores:export",
+    "icon": "down",
+    "sortOrder": 20
+  },
+  {
+    "key": "page-warehouseTypes",
+    "parentKey": "group-enterprise-8",
+    "realm": "enterprise",
+    "type": "PAGE",
+    "title": "仓库分类",
+    "routeKey": "warehouseTypes",
+    "permissionCode": "warehouseTypes:read",
+    "icon": "folder",
+    "sortOrder": 25
+  },
+  {
+    "key": "button-warehouseTypes-create",
+    "parentKey": "page-warehouseTypes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "新增",
+    "permissionCode": "warehouseTypes:create",
+    "icon": "plus",
+    "sortOrder": 0
+  },
+  {
+    "key": "button-warehouseTypes-edit",
+    "parentKey": "page-warehouseTypes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "编辑",
+    "permissionCode": "warehouseTypes:edit",
+    "icon": "pen",
+    "sortOrder": 10
+  },
+  {
+    "key": "button-warehouseTypes-export",
+    "parentKey": "page-warehouseTypes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "导出",
+    "permissionCode": "warehouseTypes:export",
     "icon": "down",
     "sortOrder": 20
   },
@@ -3277,6 +3359,156 @@
     "permissionCode": "methods:export",
     "icon": "down",
     "sortOrder": 20
+  },
+  {
+    "key": "button-master-delete",
+    "parentKey": "page-master",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "master:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-measures-delete",
+    "parentKey": "page-measures",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "measures:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-singleUnits-delete",
+    "parentKey": "page-singleUnits",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "singleUnits:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-stores-delete",
+    "parentKey": "page-stores",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "stores:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-warehouseTypes-delete",
+    "parentKey": "page-warehouseTypes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "warehouseTypes:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-bankFiles-delete",
+    "parentKey": "page-bankFiles",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "bankFiles:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-providers-delete",
+    "parentKey": "page-providers",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "providers:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-supplierTypes-delete",
+    "parentKey": "page-supplierTypes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "supplierTypes:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-customers-delete",
+    "parentKey": "page-customers",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "customers:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-clientTypes-delete",
+    "parentKey": "page-clientTypes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "clientTypes:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-departments-delete",
+    "parentKey": "page-departments",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "departments:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-employees-delete",
+    "parentKey": "page-employees",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "employees:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-expenses-delete",
+    "parentKey": "page-expenses",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "expenses:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-incomes-delete",
+    "parentKey": "page-incomes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "incomes:delete",
+    "icon": "Delete",
+    "sortOrder": 30
+  },
+  {
+    "key": "button-methods-delete",
+    "parentKey": "page-methods",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "methods:delete",
+    "icon": "Delete",
+    "sortOrder": 30
   },
   {
     "key": "page-numbering",
@@ -4015,5 +4247,107 @@
     "permissionCode": "users:resetPassword",
     "icon": "lock",
     "sortOrder": 40
+  },
+  {
+    "key": "page-productTypes",
+    "parentKey": "group-enterprise-8",
+    "realm": "enterprise",
+    "type": "PAGE",
+    "title": "商品分类",
+    "routeKey": "productTypes",
+    "permissionCode": "productTypes:read",
+    "icon": "folder",
+    "sortOrder": 3
+  },
+  {
+    "key": "button-productTypes-create",
+    "parentKey": "page-productTypes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "新增",
+    "permissionCode": "productTypes:create",
+    "icon": "plus",
+    "sortOrder": 0
+  },
+  {
+    "key": "button-productTypes-edit",
+    "parentKey": "page-productTypes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "编辑",
+    "permissionCode": "productTypes:edit",
+    "icon": "pen",
+    "sortOrder": 10
+  },
+  {
+    "key": "button-productTypes-delete",
+    "parentKey": "page-productTypes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "productTypes:delete",
+    "icon": "remove",
+    "sortOrder": 20
+  },
+  {
+    "key": "button-productTypes-export",
+    "parentKey": "page-productTypes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "导出",
+    "permissionCode": "productTypes:export",
+    "icon": "down",
+    "sortOrder": 30
+  },
+  {
+    "key": "page-attributes",
+    "parentKey": "group-enterprise-8",
+    "realm": "enterprise",
+    "type": "PAGE",
+    "title": "辅助属性",
+    "routeKey": "attributes",
+    "permissionCode": "attributes:read",
+    "icon": "layers",
+    "sortOrder": 5
+  },
+  {
+    "key": "button-attributes-create",
+    "parentKey": "page-attributes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "新增",
+    "permissionCode": "attributes:create",
+    "icon": "plus",
+    "sortOrder": 0
+  },
+  {
+    "key": "button-attributes-edit",
+    "parentKey": "page-attributes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "编辑",
+    "permissionCode": "attributes:edit",
+    "icon": "pen",
+    "sortOrder": 10
+  },
+  {
+    "key": "button-attributes-delete",
+    "parentKey": "page-attributes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "删除",
+    "permissionCode": "attributes:delete",
+    "icon": "remove",
+    "sortOrder": 20
+  },
+  {
+    "key": "button-attributes-export",
+    "parentKey": "page-attributes",
+    "realm": "enterprise",
+    "type": "BUTTON",
+    "title": "导出",
+    "permissionCode": "attributes:export",
+    "icon": "down",
+    "sortOrder": 30
   }
 ]

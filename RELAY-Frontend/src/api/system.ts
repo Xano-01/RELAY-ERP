@@ -1,5 +1,5 @@
 import type { Scope } from './types'
-import { request } from './http'
+import { getSession, request } from './http'
 export type ResourceType = 'DIRECTORY' | 'PAGE' | 'BUTTON'
 export type Publication = 'ALL' | 'SELECTED' | 'NONE' | 'DEFAULT'
 export interface Resource {
@@ -42,6 +42,7 @@ export interface ResourceCatalog {
   permissionVersion: number
 }
 export interface DictType {
+  deletable?: boolean
   id: string
   code: string
   name: string
@@ -71,8 +72,40 @@ export interface Role {
   name: string
   grants: string[]
 }
+const dictionaryOptionsCache = new Map<string, { expiresAt: number; result: Promise<DictItem[]> }>()
+let dictionarySession = ''
+function dictionaryOptions(code: string, includeDisabled = false) {
+  return request<DictItem[]>({
+    url: `/dictionaries/${encodeURIComponent(code)}`,
+    params: { includeDisabled },
+  })
+}
+function cachedDictionaryOptions(code: string, includeDisabled = false) {
+  const session = getSession()
+  if (!session) return dictionaryOptions(code, includeDisabled)
+  const sessionKey = `${session.sessionId}:${session.permissionVersion}`
+  if (dictionarySession !== sessionKey) {
+    dictionaryOptionsCache.clear()
+    dictionarySession = sessionKey
+  }
+  const key = `${code}:${includeDisabled}`
+  const cached = dictionaryOptionsCache.get(key)
+  if (cached && cached.expiresAt > Date.now()) return cached.result
+  const result = dictionaryOptions(code, includeDisabled).catch((error) => {
+    if (dictionaryOptionsCache.get(key)?.result === result) dictionaryOptionsCache.delete(key)
+    throw error
+  })
+  dictionaryOptionsCache.set(key, { expiresAt: Date.now() + 30_000, result })
+  return result
+}
 export const catalogApi = {
   resources: () => request<ResourceCatalog>({ url: '/platform/resources' }),
+  remove: (key: string, version: number) =>
+    request<void>({
+      url: `/platform/resources/${encodeURIComponent(key)}`,
+      method: 'delete',
+      params: { version },
+    }),
   save: (data: Resource) => request<Resource>({ url: '/platform/resources', method: 'post', data }),
   tenants: () => request<TenantOption[]>({ url: '/platform/tenant-options' }),
   resourceTenants: (key: string) =>
@@ -86,12 +119,26 @@ export const catalogApi = {
 }
 export const dictApi = {
   types: () => request<DictType[]>({ url: '/platform/dictionaries' }),
+  deleteType: (id: string, version: number) =>
+    request<void>({
+      url: `/platform/dictionaries/${encodeURIComponent(id)}`,
+      method: 'delete',
+      params: { version },
+    }),
+  deleteItem: (id: string, version: number) =>
+    request<void>({
+      url: `/platform/dictionaries/items/${encodeURIComponent(id)}`,
+      method: 'delete',
+      params: { version },
+    }),
   items: (id: string) =>
     request<DictItem[]>({ url: `/platform/dictionaries/${encodeURIComponent(id)}/items` }),
   saveType: (data: DictType) => request<DictType>({ url: '/platform/dictionaries', method: 'post', data }),
   saveItem: (data: DictItem) =>
     request<DictItem>({ url: '/platform/dictionaries/items', method: 'post', data }),
-  options: (code: string) => request<DictItem[]>({ url: `/dictionaries/${encodeURIComponent(code)}` }),
+  options: dictionaryOptions,
+  cachedOptions: cachedDictionaryOptions,
+  clearOptionsCache: () => dictionaryOptionsCache.clear(),
 }
 export const roleApi = {
   accounts: () => request<Account[]>({ url: '/roles/accounts' }),

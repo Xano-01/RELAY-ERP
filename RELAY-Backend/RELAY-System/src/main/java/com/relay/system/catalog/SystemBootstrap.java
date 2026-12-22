@@ -44,8 +44,15 @@ public class SystemBootstrap implements ApplicationRunner {
             """);
         menuDefaults.upgrade();
         menuDefaults.publishBuiltins(catalog);
-        publishAccountAndApprovalActions();
+        menuDefaults.publishWarehouseTypes(catalog);
+        publishActions("account_document_actions_v1", resource ->
+                resource.permissionCode().endsWith(":approve") ||
+                java.util.Set.of("users:delete","users:resetPassword").contains(resource.permissionCode()));
+        publishActions("mdm_delete_actions_v1", resource ->
+                resource.realm().equals("enterprise") && resource.permissionCode().endsWith(":delete")
+                && !resource.permissionCode().equals("users:delete"));
         seedApprovalDictionary();
+        seedMdmDictionaries();
         if (jdbc.update("INSERT IGNORE INTO sys_meta(meta_key,meta_value) VALUES('tenant_assistant_grant',1)") == 1) {
             jdbc.update("""
                 INSERT IGNORE INTO sys_tenant_resource(tenant_code,resource_key)
@@ -86,13 +93,29 @@ public class SystemBootstrap implements ApplicationRunner {
                         new Object[]{java.util.UUID.randomUUID().toString(),typeId,"WITHDRAWN","已撤回",40}));
     }
 
+    private void seedMdmDictionaries() {
+        if (jdbc.update("INSERT IGNORE INTO sys_meta(meta_key,meta_value) VALUES('mdm_public_dictionary_v1',1)") == 0) return;
+        seedDictionary("mdm_status","资料状态",new String[][]{{"ENABLED","已启用"},{"DISABLED","已停用"}});
+        seedDictionary("mdm_tax_rate","默认税率",new String[][]{{"13","13%"},{"9","9%"},{"6","6%"},{"3","3%"},{"0","0%"}});
+        seedDictionary("mdm_number_period","单据编码日期段",new String[][]{{"MONTH","年月 YYMM"},{"DAY","年月日 YYYYMMDD"},{"YEAR","年份 YYYY"},{"NONE","无日期"}});
+    }
+
+    private void seedDictionary(String code,String name,String[][] items) {
+        jdbc.update("INSERT IGNORE INTO sys_dict_type(id,code,name,remark,enabled) VALUES(?,?,?,?,TRUE)",
+                java.util.UUID.randomUUID().toString(),code,name,"基础资料使用");
+        String typeId=jdbc.queryForObject("SELECT id FROM sys_dict_type WHERE code=?",String.class,code);
+        var rows=new java.util.ArrayList<Object[]>();
+        for(int i=0;i<items.length;i++) rows.add(new Object[]{java.util.UUID.randomUUID().toString(),typeId,items[i][0],items[i][1],(i+1)*10});
+        jdbc.batchUpdate("INSERT IGNORE INTO sys_dict_item(id,type_id,value,label,sort_order,enabled) VALUES(?,?,?,?,?,TRUE)",rows);
+    }
+
     // Install the new built-in actions once for existing databases and publish them to tenants.
-    private void publishAccountAndApprovalActions() {
-        if (jdbc.update("INSERT IGNORE INTO sys_meta(meta_key,meta_value) VALUES('account_document_actions_v1',1)") == 0)
+    private void publishActions(String marker,java.util.function.Predicate<SeedCatalog.SeedResource> selected) {
+        if (jdbc.update("INSERT IGNORE INTO sys_meta(meta_key,meta_value) VALUES(?,1)",marker) == 0)
             return;
         var actions = catalog.resources().stream().filter(resource -> "BUTTON".equals(resource.type()) &&
-                (resource.permissionCode().endsWith(":approve") ||
-                 java.util.Set.of("users:delete","users:resetPassword").contains(resource.permissionCode()))).toList();
+                resource.permissionCode()!=null && selected.test(resource)).toList();
+        if (actions.isEmpty()) return;
         jdbc.batchUpdate("""
                 INSERT IGNORE INTO sys_resource(resource_key,parent_key,realm,resource_type,title,route_key,permission_code,icon,sort_order)
                 SELECT ?,?,?,?,?,?,?,?,? FROM sys_resource WHERE resource_key=? AND realm='enterprise' AND resource_type='PAGE'

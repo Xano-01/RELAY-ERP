@@ -192,8 +192,12 @@ export const enterpriseMenus: MenuGroup[] = [
     'master',
     [
       ['master', '商品档案', '', '/mdm/products'],
+      ['productTypes', '商品分类', '', '/mdm/product-types'],
+      ['attributes', '辅助属性', '', '/mdm/attributes'],
       ['measures', '多计量单位', '', '/mdm/unit-plans'],
+      ['singleUnits', '单计量单位', '', '/mdm/single-units'],
       ['stores', '仓库'],
+      ['warehouseTypes', '仓库分类', '', '/mdm/warehouse-types'],
       ['bankFiles', '公司账户', '', '/mdm/accounts'],
       ['providers', '供应商'],
       ['supplierTypes', '供应商分类'],

@@ -12,6 +12,7 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import IconPicker from '@/components/IconPicker.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import DeleteContextMenu from '@/components/DeleteContextMenu.vue'
 
 const auth = useAuthStore(),
   data = ref<ResourceCatalog>(),
@@ -59,6 +60,9 @@ const routeOptions = computed(
     ) || [],
 )
 const selectedKey = ref('')
+const contextMenu = ref<InstanceType<typeof DeleteContextMenu>>()
+const contextResource = ref<Resource>()
+const deleting = ref(false)
 const expanded = ref<string[]>([])
 const selected = computed(() => resources.value.find((r) => r.key === selectedKey.value))
 const byKey = computed(() => new Map(resources.value.map((r) => [r.key, r])))
@@ -145,6 +149,45 @@ function protectedResource(r: Resource) {
     (r.type === 'DIRECTORY' &&
       childrenOf(r.key).some((c) => ['overview', 'menus', 'access', 'home'].includes(c.routeKey || '')))
   )
+}
+function showContext(event: MouseEvent, resource: Resource) {
+  if (!writable.value) return
+  contextResource.value = resource
+  contextMenu.value?.open(
+    event,
+    protectedResource(resource)
+      ? '系统必需资源不可删除'
+      : childrenOf(resource.key).length
+        ? '请先移除下级资源'
+        : '',
+  )
+}
+function rowContext(resource: Resource, _column: unknown, event: MouseEvent) {
+  event.preventDefault()
+  showContext(event, resource)
+}
+async function removeResource() {
+  const resource = contextResource.value
+  if (!resource || deleting.value || protectedResource(resource) || childrenOf(resource.key).length) return
+  try {
+    await ElMessageBox.confirm(`删除「${resource.title}」？相关菜单与角色授权将被移除。`, '确认删除', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  deleting.value = true
+  try {
+    await catalogApi.remove(resource.key, resource.version)
+    ElMessage.success('已删除')
+    await load()
+  } catch (error) {
+    notify(error)
+  } finally {
+    deleting.value = false
+  }
 }
 function canScope(r: Resource) {
   return r.realm === 'enterprise' && !protectedResource(r)
@@ -383,6 +426,7 @@ onMounted(load)
               :class="{ active: dir.key === selectedKey, muted: !enabled(dir) }"
               :aria-expanded="open"
               @click="toggleDir(dir)"
+              @contextmenu.prevent="showContext($event, dir)"
             >
               <AppIcon :name="open ? 'ArrowDown' : 'ArrowRight'" :size="13" /><AppIcon
                 :name="dir.icon"
@@ -396,6 +440,7 @@ onMounted(load)
                 class="node"
                 :class="{ active: p.key === selectedKey || parent?.key === p.key, muted: !enabled(p) }"
                 @click="focusRow(p)"
+                @contextmenu.prevent="showContext($event, p)"
               >
                 <AppIcon :name="p.icon" :size="16" /><span>{{ p.title }}</span
                 ><small>{{ childrenOf(p.key).length }}</small>
@@ -477,7 +522,12 @@ onMounted(load)
               }}</el-button
             >
           </div>
-          <el-table :data="visibleChildren" row-key="key" empty-text="暂无下级资源">
+          <el-table
+            :data="visibleChildren"
+            row-key="key"
+            empty-text="暂无下级资源"
+            @row-contextmenu="rowContext"
+          >
             <el-table-column label="名称" min-width="136"
               ><template #default="{ row }"
                 ><button class="name-link" @click="focusRow(row)">
@@ -538,6 +588,7 @@ onMounted(load)
       </div>
       <section v-else class="panel"><el-empty description="选择左侧资源查看详情" /></section>
     </div>
+    <DeleteContextMenu ref="contextMenu" @remove="removeResource" />
     <el-dialog
       v-model="dialog"
       destroy-on-close

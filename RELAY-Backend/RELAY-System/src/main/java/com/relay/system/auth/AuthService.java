@@ -103,13 +103,44 @@ public class AuthService {
         if(session!=null&&"ACTIVE".equals(session.status())){revoke(session,reason);User user=user("u.id=?",session.userId());if(user!=null)catalog.audit(principal(user,session.sid()),reason,session.sid());}
     }
     public void logout(String token){if(token==null||token.isBlank())return;tx.executeWithoutResult(status->revokeByRefresh(token,"LOGOUT"));}
+    private record AccessState(Session session,User user,long permissionVersion) {}
+
+    private AccessState accessState(String sid) {
+        // Read revocation, account state and permission version from the same database snapshot.
+        return first(jdbc.query("""
+                SELECT s.sid,s.user_id,s.realm,s.tenant_code,s.refresh_round,s.status,s.expires_at,
+                       u.id,u.realm,u.tenant_code,u.username,u.name,u.enabled,
+                       COALESCE((SELECT t.name FROM sys_tenant t WHERE t.code=u.tenant_code),'RELAY 平台'),
+                       CASE WHEN u.realm='platform' THEN TRUE ELSE
+                           EXISTS(SELECT 1 FROM sys_tenant t WHERE t.code=u.tenant_code AND t.enabled=TRUE)
+                           AND COALESCE((SELECT COALESCE(CURRENT_DATE BETWEEN p.start_date AND p.expiry,FALSE)
+                                         FROM sys_tenant_profile p WHERE p.tenant_code=u.tenant_code AND p.expiry IS NOT NULL),TRUE)
+                       END,
+                       COALESCE((SELECT m.meta_value FROM sys_meta m WHERE m.meta_key='permission_version'),0)
+                FROM auth_session s LEFT JOIN sys_user u ON u.id=s.user_id AND u.deleted_at IS NULL
+                WHERE s.sid=?
+                """,(row,index)->{
+            var session=new Session(row.getString(1),row.getString(2),row.getString(3),row.getString(4),
+                    row.getLong(5),row.getString(6),row.getLong(7));
+            String userId=row.getString(8);
+            var user=userId==null?null:new User(userId,row.getString(9),row.getString(10),row.getString(11),
+                    row.getString(12),null,row.getBoolean(13),row.getString(14),row.getBoolean(15));
+            return new AccessState(session,user,row.getLong(16));
+        },sid));
+    }
+
     public Principal authenticate(String accessToken){
-        Claims claims=codec.verify(accessToken);String sid=claims.get("sid",String.class);
-        Session session=session(sid,false);if(session==null||!"ACTIVE".equals(session.status())||session.expiresAt()<=now())throw revoked();
-        if(!session.userId().equals(claims.getSubject())||!session.realm().equals(claims.get("realm",String.class))||!session.tenantCode().equals(claims.get("tid",String.class)))throw TokenCodec.invalid();
-        User user=user("u.id=?",session.userId());if(!active(user)||!user.realm().equals(session.realm())||!user.tenantCode().equals(session.tenantCode()))throw revoked();
-        if(((Number)claims.get("pv")).longValue()!=catalog.permissionVersion())throw unauthorized("AUTH.PV.CHANGED","授权已变更，请刷新会话");
-        return principal(user,sid);
+        Claims claims=codec.verify(accessToken);
+        String sid=claims.get("sid",String.class);
+        var state=accessState(sid);
+        if(state==null||!"ACTIVE".equals(state.session().status())||state.session().expiresAt()<=now())throw revoked();
+        var session=state.session();
+        if(!session.userId().equals(claims.getSubject())||!session.realm().equals(claims.get("realm",String.class))
+                ||!session.tenantCode().equals(claims.get("tid",String.class)))throw TokenCodec.invalid();
+        var user=state.user();
+        if(!active(user)||!user.realm().equals(session.realm())||!user.tenantCode().equals(session.tenantCode()))throw revoked();
+        if(((Number)claims.get("pv")).longValue()!=state.permissionVersion())
+            throw unauthorized("AUTH.PV.CHANGED","授权已变更，请刷新会话");
+        return new Principal(user.id(),user.name(),user.username(),user.realm(),user.tenantCode(),user.tenantName(),sid,state.permissionVersion());
     }
 }
-

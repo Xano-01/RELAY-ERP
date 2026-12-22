@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([int]$Port = 8080, [switch]$Build, [string]$ServerFile = (Join-Path $PSScriptRoot '..\..\..\服务器\数据库与Redis.txt'))
+param([int]$Port = 8080, [switch]$Build, [switch]$PrepareIdea, [string]$ServerFile = (Join-Path $PSScriptRoot '..\..\..\服务器\数据库与Redis.txt'))
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $lines = Get-Content -LiteralPath $ServerFile
@@ -28,6 +28,24 @@ if (!$env:RELAY_BOOTSTRAP_PASSWORD) {
     $env:RELAY_BOOTSTRAP_PASSWORD = (Get-Content -LiteralPath $passwordFile -Raw).Trim()
 }
 $env:RELAY_AUTH_KEYS_FILE = Join-Path $local 'auth-keys.properties'
+if ($PrepareIdea) {
+    # Only local, git-ignored configuration is written. Environment variables still take precedence.
+    $ideaConfig = [ordered]@{
+        RELAY_DB_URL = $env:RELAY_DB_URL
+        RELAY_DB_USER = $env:RELAY_DB_USER
+        RELAY_DB_PASSWORD = $env:RELAY_DB_PASSWORD
+        RELAY_PORT = $env:RELAY_PORT
+        RELAY_LOCAL_HTTP_COOKIE = $env:RELAY_LOCAL_HTTP_COOKIE
+        RELAY_AUTH_KEYS_FILE = $env:RELAY_AUTH_KEYS_FILE
+        RELAY_BOOTSTRAP_PASSWORD = $env:RELAY_BOOTSTRAP_PASSWORD
+        UPSTASH_REDIS_REST_URL = $env:UPSTASH_REDIS_REST_URL
+        UPSTASH_REDIS_REST_TOKEN = $env:UPSTASH_REDIS_REST_TOKEN
+    }
+    # JSON mappings are valid YAML and preserve credentials containing punctuation.
+    $ideaConfig | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $local 'idea-runtime.yml') -Encoding utf8NoBOM
+    Write-Host 'IDEA 本地配置已生成。请使用 RELAY-System (本地) 运行配置或 Java 21 启动主类。'
+    return
+}
 $java = (Get-Command java -ErrorAction Stop).Source
 $env:JAVA_HOME = Split-Path (Split-Path $java -Parent) -Parent
 if ($Build -or !(Test-Path -LiteralPath 'target\relay-system-0.1.0.jar')) {

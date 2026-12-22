@@ -12,7 +12,7 @@ import java.util.Set;
 @Component
 public class TenantMenuDefaults {
     static final Set<String> REQUIRED = Set.of("page-home", "page-access", "button-access-edit");
-    private static final Set<String> MASTER = Set.of("master", "measures", "stores", "bankFiles",
+    private static final Set<String> MASTER = Set.of("master", "productTypes", "attributes", "measures", "singleUnits", "stores", "warehouseTypes", "bankFiles",
             "providers", "supplierTypes", "customers", "clientTypes", "departments", "employees",
             "expenses", "incomes", "methods", "numbering");
     private static final Set<String> CONFIG = Set.of("flow", "settings", "companyMail");
@@ -121,6 +121,47 @@ public class TenantMenuDefaults {
                 JOIN sys_resource r ON r.resource_key=tr.resource_key
                 WHERE r.realm='enterprise' AND r.resource_type<>'DIRECTORY'
                 """);
+        jdbc.update("INSERT INTO sys_meta(meta_key,meta_value) VALUES('permission_version',1) ON DUPLICATE KEY UPDATE meta_value=meta_value+1");
+    }
+
+    void publishWarehouseTypes(SeedCatalog catalog) {
+        publishMdmPage(catalog, "warehouseTypes", "warehouse_types_menu_v1");
+        publishMdmPage(catalog, "singleUnits", "single_units_menu_v1");
+        publishMdmPage(catalog, "productTypes", "product_types_menu_v1");
+        publishMdmPage(catalog, "attributes", "product_attributes_menu_v1");
+    }
+
+    private void publishMdmPage(SeedCatalog catalog, String route, String marker) {
+        if (jdbc.update("INSERT IGNORE INTO sys_meta(meta_key,meta_value) VALUES(?,1)", marker) == 0)
+            return;
+        var resources = catalog.resources().stream()
+                .filter(r -> route.equals(r.routeKey()) || ("page-" + route).equals(r.parentKey()))
+                .toList();
+        for (var resource : resources) {
+            jdbc.update("""
+                    INSERT IGNORE INTO sys_resource(resource_key,parent_key,realm,resource_type,title,route_key,permission_code,icon,sort_order)
+                    SELECT ?,?,?,?,?,?,?,?,? FROM sys_resource WHERE resource_key=?
+                    """, resource.key(), resource.parentKey(), resource.realm(), resource.type(), resource.title(),
+                    resource.routeKey(), resource.permissionCode(), resource.icon(), resource.sortOrder(), resource.parentKey());
+            jdbc.update("""
+                    INSERT IGNORE INTO sys_resource_publication(resource_key,scope_mode)
+                    SELECT resource_key,'ALL' FROM sys_resource
+                    WHERE resource_key=? AND NOT EXISTS (
+                        SELECT 1 FROM sys_audit_log WHERE action='RESOURCE_TENANTS_SAVE' AND target=?
+                    )
+                    """, resource.key(), resource.key());
+            jdbc.update("""
+                    INSERT IGNORE INTO sys_tenant_resource(tenant_code,resource_key)
+                    SELECT t.code,p.resource_key FROM sys_tenant t CROSS JOIN sys_resource_publication p
+                    WHERE p.resource_key=? AND p.scope_mode='ALL'
+                    """, resource.key());
+            jdbc.update("""
+                    INSERT IGNORE INTO sys_role_grant(role_id,resource_key)
+                    SELECT r.id,tr.resource_key FROM sys_tenant_resource tr
+                    JOIN sys_role r ON r.tenant_code=tr.tenant_code AND r.id=CONCAT(tr.tenant_code,'-admin')
+                    WHERE tr.resource_key=?
+                    """, resource.key());
+        }
         jdbc.update("INSERT INTO sys_meta(meta_key,meta_value) VALUES('permission_version',1) ON DUPLICATE KEY UPDATE meta_value=meta_value+1");
     }
 

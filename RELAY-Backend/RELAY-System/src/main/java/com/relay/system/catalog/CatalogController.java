@@ -16,6 +16,11 @@ public class CatalogController {
     @GetMapping("/health") public ApiResponse<Map<String,String>> health(){jdbc.queryForObject("SELECT 1",Integer.class);return ApiResponse.ok(Map.of("status","UP"));}
     @GetMapping("/platform/resources") public ApiResponse<CatalogService.Catalog> resources(@RequestAttribute("principal")Principal principal){return ApiResponse.ok(catalog.catalog(principal));}
     @PostMapping("/platform/resources") public ApiResponse<Resource> saveResource(@RequestAttribute("principal")Principal principal,@RequestBody CatalogService.ResourceInput input){return ApiResponse.ok(catalog.saveResource(principal,input));}
+    @DeleteMapping("/platform/resources/{key}")
+    public ApiResponse<Void> deleteResource(@RequestAttribute("principal")Principal principal,@PathVariable String key,@RequestParam long version){
+        catalog.deleteResource(principal,key,version);
+        return ApiResponse.ok(null);
+    }
     @GetMapping("/platform/resources/{key}/tenants") public ApiResponse<List<String>> resourceTenants(@RequestAttribute("principal")Principal principal,@PathVariable String key){return ApiResponse.ok(catalog.resourceTenants(principal,key));}
     @PutMapping("/platform/resources/{key}/tenants") public ApiResponse<Void> saveResourceTenants(@RequestAttribute("principal")Principal principal,@PathVariable String key,@RequestBody CatalogService.TenantsInput input){catalog.saveResourceTenants(principal,key,input);return ApiResponse.ok(null);}
     @GetMapping("/platform/tenant-options") public ApiResponse<List<CatalogService.TenantOption>> tenantOptions(@RequestAttribute("principal")Principal principal){return ApiResponse.ok(catalog.tenantOptions(principal));}
@@ -23,7 +28,17 @@ public class CatalogController {
     @PostMapping("/platform/dictionaries") public ApiResponse<DictionaryType> saveType(@RequestAttribute("principal")Principal principal,@RequestBody DictionaryService.TypeInput input){return ApiResponse.ok(dictionaries.saveType(principal,input));}
     @GetMapping("/platform/dictionaries/{id}/items") public ApiResponse<List<DictionaryItem>> items(@RequestAttribute("principal")Principal principal,@PathVariable String id){return ApiResponse.ok(dictionaries.items(principal,id));}
     @PostMapping("/platform/dictionaries/items") public ApiResponse<DictionaryItem> saveItem(@RequestAttribute("principal")Principal principal,@RequestBody DictionaryService.ItemInput input){return ApiResponse.ok(dictionaries.saveItem(principal,input));}
-    @GetMapping("/dictionaries/{code}") public ApiResponse<List<DictionaryItem>> options(@PathVariable String code){return ApiResponse.ok(dictionaries.options(code));}
+    @DeleteMapping("/platform/dictionaries/{id}")
+    public ApiResponse<?> deleteType(@RequestAttribute("principal") Principal principal,@PathVariable String id,@RequestParam long version){
+        dictionaries.deleteType(principal,id,version);
+        return ApiResponse.ok(null);
+    }
+    @DeleteMapping("/platform/dictionaries/items/{id}")
+    public ApiResponse<?> deleteItem(@RequestAttribute("principal") Principal principal,@PathVariable String id,@RequestParam long version){
+        dictionaries.deleteItem(principal,id,version);
+        return ApiResponse.ok(null);
+    }
+    @GetMapping("/dictionaries/{code}") public ApiResponse<List<DictionaryItem>> options(@PathVariable String code,@RequestParam(defaultValue="false") boolean includeDisabled){return ApiResponse.ok(includeDisabled?dictionaries.entries(code):dictionaries.options(code));}
     @GetMapping("/roles") public ApiResponse<List<CatalogService.RoleView>> roles(@RequestAttribute("principal")Principal principal){return ApiResponse.ok(catalog.roles(principal));}
     @GetMapping("/workflow/role-options")
     public ApiResponse<List<CatalogService.RoleView>> workflowRoles(@RequestAttribute("principal") Principal p) {

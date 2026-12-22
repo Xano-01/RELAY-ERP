@@ -2,6 +2,18 @@
 
 Java 21 / Spring Boot 3.5 / MyBatis / TiDB。系统模块使用独立数据库 `relay_system`，接口前缀 `/api/v1`。
 
+## IntelliJ IDEA 本地运行
+
+首次使用 IDEA 或服务器配置变更后，在模块根目录执行
+
+```powershell
+pwsh -File .\Start-System.ps1 -PrepareIdea
+```
+
+脚本会生成 Git 忽略的 `.local/idea-runtime.yml`，Spring Boot 从模块目录或 RELAY-Backend 根目录启动时，都会读取该模块的本地配置。数据库连接和其他凭据仅保留在本地文件中，环境变量优先于该文件。
+
+在 IDEA 中选择 `RELAY-System (本地)` 运行配置。项目 SDK 和运行 JRE 均推荐使用 Maven 要求的 Java 21。也可从后端根目录或模块目录直接运行主类 `com.relay.system.RelaySystemApplication`。本机默认端口为 8080。
+
 ## 启动
 
 ```powershell

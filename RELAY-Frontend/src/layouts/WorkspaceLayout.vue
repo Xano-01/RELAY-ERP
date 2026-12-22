@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isMdmKey } from '@/api/mdm'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -300,6 +301,7 @@ function handleTabs(command: string) {
         <span
           v-if="
             businessMock &&
+            !isMdmKey(current) &&
             (isMock ||
               (!platform
                 ? !['access', 'users'].includes(current)

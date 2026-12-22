@@ -7,6 +7,13 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [vue()],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-    server: { port: 5173, strictPort: true, proxy: { '/api': { target: env.VITE_GATEWAY_URL || 'http://127.0.0.1:8080', changeOrigin: true } } },
+    server: {
+      port: 5173,
+      strictPort: true,
+      proxy: {
+        '/api/v1/mdm': { target: env.VITE_MDM_GATEWAY_URL || 'http://127.0.0.1:8081', changeOrigin: true },
+        '/api': { target: env.VITE_GATEWAY_URL || 'http://127.0.0.1:8080', changeOrigin: true },
+      },
+    },
   }
 })
